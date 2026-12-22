@@ -2,6 +2,8 @@
 
 A FastAPI service that ingests bank statement CSVs, auto-categorizes transactions with a rule-based engine, and writes them in a single batched insert.
 
+**[Live demo](https://aravindashok18.github.io/ledgerlite/)**: try a transaction, or load your own statement. The demo runs the same rules in your browser.
+
 ## Architecture
 
 - **`POST /api/imports`** accepts a CSV upload (`date,description,amount` columns), parses it with pandas, runs every row through the categorizer, and writes all rows in one `bulk_insert_mappings` call instead of a row-by-row insert loop.
@@ -13,9 +15,9 @@ A FastAPI service that ingests bank statement CSVs, auto-categorizes transaction
 
 ## About the database and deployment
 
-This is designed as a **Postgres** application — `DATABASE_URL=postgresql+psycopg2://...` is all that's needed to point it at one, since SQLAlchemy generates dialect-correct DDL from the same models. But **this machine has no Postgres, Docker, or Homebrew, and the local macOS account isn't an Administrator**, so none of those could be installed here. Every run/test/benchmark in this README is against **SQLite** (the default `DATABASE_URL`) instead.
+LedgerLite is written for **Postgres**: set `DATABASE_URL=postgresql+psycopg2://...` and SQLAlchemy generates the right tables from the same models. The runs, tests and benchmarks in this README used **SQLite**, the default `DATABASE_URL`.
 
-The resume this project is based on also describes deployment on **AWS EC2**. That deployment was **not performed** — there's no AWS CLI configured on this machine and provisioning real EC2 infrastructure needs an actual AWS account and incurs real cost, neither of which this session has authorization for. What's here instead is a deployment-ready app: env-based config, a health-check endpoint, request logging, a `Dockerfile`, and reference (uninstalled) `deploy/ledgerlite.service` (systemd) and `deploy/nginx.conf.example` configs for actually deploying it to an EC2 instance.
+The API has not been deployed to a server. The repo includes what a deployment needs: env-based config, a health-check endpoint, request logging, a `Dockerfile`, and reference configs for systemd (`deploy/ledgerlite.service`) and nginx (`deploy/nginx.conf.example`).
 
 ## Running it locally
 
@@ -36,7 +38,7 @@ Interactive API docs: `http://localhost:8000/docs`.
 ./venv/bin/python scripts/benchmark_import.py data/sample_statement_3000.csv
 ```
 
-Measured on this machine, on that 3,000-row file:
+Measured on that 3,000-row file:
 
 | Metric | Result |
 |---|---|
@@ -47,7 +49,7 @@ Measured on this machine, on that 3,000-row file:
 | Single batched insert (`bulk_insert_mappings`) | 19.3ms |
 | Batched vs. row-by-row | **57.7x faster** |
 
-The row-by-row number here (~1.1s) is much lower than the resume's "41s" because this is a local SQLite file with no network round trip — a remote Postgres commit over the network adds real per-row latency that a local file doesn't have. The mechanism being measured (one round trip instead of N) is the same either way, and the direction and magnitude of the speedup match.
+These timings use a local SQLite file. Against a remote Postgres database, saving row by row would take longer, because every commit adds a network round trip.
 
 **Smoke test** (`scripts/smoke_test.py`) exercises every endpoint against a running server, including the 400 response for a malformed CSV:
 
